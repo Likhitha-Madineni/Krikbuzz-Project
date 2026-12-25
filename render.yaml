@@ -1,0 +1,25 @@
+# Render Blueprint: New > Blueprint > pick this repository
+services:
+  - type: web
+    name: krikbuzz-live
+    runtime: docker
+    plan: free
+    region: frankfurt   # keep close to the database
+    healthCheckPath: /api/health
+    envVars:
+      - key: DB_URL
+        sync: false     # asked for once in the dashboard, never stored in the repo
+      - key: DB_USERNAME
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: DEMO_ADMIN_PASSWORD
+        sync: false
+      - key: DEMO_FAN_PASSWORD
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE
+        value: "5"
