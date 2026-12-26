@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bot, Mic, MicOff, Send, Sparkles } from 'lucide-react';
+import { Mic, Square } from 'lucide-react';
 import { matchApi } from '../services/api';
 import { extractApiError } from '../utils/formatters';
 
@@ -13,6 +13,41 @@ const QUICK_QUESTIONS = [
   'Runs in the previous over?',
   'Most boundaries hit?',
 ];
+
+const WAVE = [5, 7, 14, 6, 17, 7, 6, 10, 15, 5, 6, 9, 13, 5, 6, 9, 14, 6, 7, 11, 6, 16, 8, 5, 12, 7, 14, 6, 9, 5, 11, 7];
+
+/** Voice line above the question box. It moves only while listening or answering. */
+function VoiceWave({ active }) {
+  return (
+    <div className="flex h-8 items-center gap-2 overflow-hidden text-ice" aria-hidden="true">
+      {WAVE.map((height, i) => (
+        <span
+          key={i}
+          className={`w-[3px] shrink-0 rounded-full bg-current ${active ? 'animate-talk' : ''}`}
+          style={{ height: active ? height * 1.6 : height, animationDelay: `${(i % 7) * 90}ms` }}
+        />
+      ))}
+    </div>
+  );
+}
+
+/** Lifts the figures out of an answer so it can be scanned. */
+function withFigures(text = '') {
+  return text.split(/(\d+(?:[./]\d+)?)/).map((part, i) =>
+    i % 2 === 1 ? <strong key={i} className="font-bold tabular-nums">{part}</strong> : part
+  );
+}
+
+/** The match figures the server sent with an answer. */
+function factRows(facts) {
+  if (!facts?.score) return [];
+  return [
+    { metric: 'Current run rate', value: Number(facts.runRate).toFixed(2), context: `${facts.battingTeam} ${facts.score} in ${facts.overs} overs` },
+    facts.requiredRunRate != null && { metric: 'Required run rate', value: Number(facts.requiredRunRate).toFixed(2), context: `${facts.runsNeeded} runs off ${facts.ballsRemaining} balls` },
+    facts.topScorer && { metric: 'Top scorer', value: facts.topScorer.runs, context: `${facts.topScorer.name}, ${facts.topScorer.balls} balls` },
+    facts.topBowler && { metric: 'Best bowling', value: `${facts.topBowler.wickets}/${facts.topBowler.runs}`, context: `${facts.topBowler.name}, ${facts.topBowler.overs} overs` },
+  ].filter(Boolean);
+}
 
 export default function AskMatch({ matchId }) {
   const [question, setQuestion] = useState('');
@@ -29,7 +64,9 @@ export default function AskMatch({ matchId }) {
   const scrollRef = useRef(null);
 
   useEffect(() => {
-    scrollRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    // Scrolls the conversation only, never the page
+    const list = scrollRef.current?.parentElement;
+    list?.scrollTo({ top: list.scrollHeight, behavior: 'smooth' });
   }, [messages.length, loading]);
 
   const ask = async (qText) => {
@@ -84,117 +121,126 @@ export default function AskMatch({ matchId }) {
     recognition.start();
   };
 
+  const lastAnswer = [...messages].reverse().find((m) => m.role !== 'user' && !m.isWelcome);
+
   return (
-    <section className="kb-card flex h-[480px] flex-col overflow-hidden border-emerald-500/20" aria-label="Ask the Match AI">
-      {/* Header */}
-      <div className="flex items-center justify-between border-b border-slate-800/80 bg-gradient-to-r from-emerald-950/40 via-obsidian-950/80 to-obsidian-950/80 px-4 py-3.5">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-400 to-teal-600 text-obsidian-950 shadow-emerald">
-            <Bot className="h-5 w-5" />
-          </div>
-          <div>
-            <h2 className="flex items-center gap-1.5 font-display text-base font-bold text-white">
-              Ask the Match
-              <Sparkles className="h-3.5 w-3.5 text-emerald-400" />
-            </h2>
-            <p className="text-[10px] font-medium text-emerald-300/80">Live match assistant</p>
+    <section className="studio" aria-label="Ask the Match AI">
+      <div className="wrap grid grid-cols-1 gap-x-12 gap-y-6 py-6 lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)] lg:py-14">
+        <div className="min-w-0">
+          <p className="label hidden !text-ice lg:block">KB Intelligence · Ask the match</p>
+          <h2 className="headline text-3xl lg:mt-2 lg:text-[3.4rem] lg:leading-[0.98]"><span className="block">Ask the match.</span> <span className="block">Get the numbers.</span></h2>
+          <p className="mt-4 hidden max-w-[44ch] text-on-coal-2 lg:block">
+            Answers come from the live ball-by-ball feed, with the figures behind them.
+          </p>
+
+          <h3 className="label mt-5 lg:mt-8">Suggested questions</h3>
+          <ul className="mt-2 flex gap-2 overflow-x-auto lg:block lg:space-y-2 lg:overflow-visible">
+            {QUICK_QUESTIONS.map((q) => (
+              <li key={q} className="shrink-0">
+                <button
+                  type="button"
+                  onClick={() => ask(q)}
+                  disabled={loading}
+                  className="min-h-[46px] w-full whitespace-nowrap rounded-[3px] bg-coal-2 px-3.5 text-left text-[15px] font-semibold transition-colors hover:bg-coal-3 hover:text-ice disabled:opacity-60"
+                >
+                  {q}
+                </button>
+              </li>
+            ))}
+          </ul>
+
+          <div className="mt-5 flex items-center gap-4 lg:mt-8 lg:gap-5">
+            <button
+              type="button"
+              onClick={toggleVoice}
+              aria-pressed={listening}
+              aria-label="Ask by voice"
+              className={`relative flex h-14 w-14 lg:h-[72px] lg:w-[72px] shrink-0 items-center justify-center rounded-full text-ink transition-colors ${listening ? 'bg-ice' : 'bg-orange hover:bg-[var(--orange-press)]'}`}
+            >
+              {listening ? <Square className="h-6 w-6 fill-current" aria-hidden="true" /> : <Mic className="h-7 w-7" aria-hidden="true" />}
+            </button>
+            <div>
+              <p className="text-lg font-bold">{listening ? 'Listening' : 'Voice mode'}</p>
+              <p className="max-w-[34ch] text-sm text-on-coal-2">
+                {listening ? 'Ask about the score, a batter or a bowler.' : 'Speak a question and read the answer with the stats on screen.'}
+              </p>
+            </div>
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={toggleVoice}
-          className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-semibold transition ${
-            listening
-              ? 'border-rose-500/50 bg-rose-500/20 text-rose-300 animate-pulse'
-              : 'border-slate-700 bg-obsidian-900 text-slate-300 hover:border-emerald-500/50 hover:text-white'
-          }`}
-          aria-label="Ask by voice"
-          title="Voice Ask the Match"
-        >
-          {listening ? <MicOff className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />}
-          {listening ? 'Listening' : 'Voice'}
-        </button>
-      </div>
+        {/* As tall as the questions beside it; long conversations scroll inside */}
+        <div className="relative h-[620px] min-w-0 lg:h-auto lg:min-h-[620px]">
+        <div className="absolute inset-0 flex flex-col bg-coal-2 px-5 pb-5 sm:px-7">
+          <header className="flex items-start justify-between gap-3 border-b border-coal-3 py-4">
+            <div>
+              <h3 className="text-lg font-bold leading-tight">Match AI</h3>
+              <p className="text-sm text-on-coal-2">
+                {lastAnswer?.facts?.battingTeam ? `${lastAnswer.facts.battingTeam} batting · innings ${lastAnswer.facts.innings}` : 'Ready for your question'}
+              </p>
+            </div>
+            <p className="flex items-center gap-1.5 text-sm font-semibold text-ice">
+              <span className="h-2 w-2 rounded-full bg-current" aria-hidden="true" /> Live data
+            </p>
+          </header>
 
-      {/* Suggested Prompts */}
-      <div className="flex gap-1.5 overflow-x-auto border-b border-slate-800/60 bg-obsidian-950/40 px-4 py-2.5">
-        {QUICK_QUESTIONS.map((q) => (
-          <button
-            key={q}
-            type="button"
-            onClick={() => ask(q)}
-            className="shrink-0 rounded-full border border-slate-700/80 bg-obsidian-900 px-3 py-1 text-[11px] font-medium text-slate-300 transition hover:border-emerald-500/50 hover:bg-emerald-500/10 hover:text-emerald-300"
-          >
-            {q}
-          </button>
-        ))}
-      </div>
-
-      {/* Conversation Thread */}
-      <div className="flex-1 space-y-3 overflow-y-auto px-4 py-3.5" tabIndex={0} role="log" aria-label="Conversation">
-        {messages.map((m) =>
-          m.role === 'user' ? (
-            <div key={m.id} className="flex justify-end animate-slide-in">
-              <div className="max-w-[85%] rounded-2xl rounded-tr-sm border border-emerald-500/35 bg-emerald-500/15 break-words px-3.5 py-2 text-sm font-medium text-white">
-                {m.text}
-              </div>
-            </div>
-          ) : (
-            <div key={m.id} className="flex items-start gap-2.5 animate-slide-in">
-              <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-emerald-500/30 bg-emerald-500/15 text-emerald-400">
-                <Bot className="h-3.5 w-3.5" />
-              </div>
-              <div className="max-w-[88%] rounded-2xl rounded-tl-sm border border-slate-800 bg-obsidian-950/90 px-3.5 py-2.5 text-sm">
-                <p className="whitespace-pre-line break-words leading-relaxed text-slate-100">
-                  {m.answer}
-                </p>
-              </div>
-            </div>
-          )
-        )}
-
-        {loading && (
-          <div className="flex items-start gap-2.5">
-            <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-emerald-500/30 bg-emerald-500/15 text-emerald-400">
-              <Bot className="h-3.5 w-3.5" />
-            </div>
-            <div className="flex items-center gap-1.5 rounded-2xl rounded-tl-sm border border-slate-800 bg-obsidian-950/90 px-4 py-3">
-              <span className="h-2 w-2 rounded-full bg-emerald-400 animate-typing-dot" />
-              <span className="h-2 w-2 rounded-full bg-emerald-400 animate-typing-dot [animation-delay:0.15s]" />
-              <span className="h-2 w-2 rounded-full bg-emerald-400 animate-typing-dot [animation-delay:0.3s]" />
-            </div>
+          <div className="flex-1 space-y-5 overflow-y-auto py-5" tabIndex={0} role="log" aria-label="Conversation">
+            {messages.map((m) =>
+              m.role === 'user' ? (
+                <p key={m.id} className="ml-auto w-fit max-w-[80%] animate-rise break-words rounded-[3px] bg-coal-3 px-4 py-2.5 font-semibold">{m.text}</p>
+              ) : (
+                <div key={m.id} className="flex animate-rise gap-3.5">
+                  <span className="figure flex h-8 w-8 shrink-0 items-center justify-center rounded-[3px] bg-orange pt-0.5 text-sm text-ink" aria-hidden="true">KB</span>
+                  <div className="min-w-0 flex-1">
+                    <p className={`max-w-[60ch] whitespace-pre-line break-words pt-1 leading-relaxed ${m.refused ? 'text-on-coal-2' : ''}`}>{withFigures(m.answer)}</p>
+                    {m === lastAnswer && !m.refused && factRows(m.facts).length > 0 && (
+                      <>
+                        <table className="mt-4 w-full text-sm">
+                          <thead>
+                            <tr className="border-b border-coal-3 text-xs text-ice">
+                              <th scope="col" className="py-2 text-left font-semibold">Metric</th>
+                              <th scope="col" className="py-2 pl-3 text-right font-semibold">Value</th>
+                              <th scope="col" className="py-2 pl-5 text-left font-semibold">Context</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {factRows(m.facts).map((row) => (
+                              <tr key={row.metric} className="border-b border-coal-3">
+                                <th scope="row" className="py-2 text-left font-semibold">{row.metric}</th>
+                                <td className="py-2 pl-3 text-right font-bold tabular-nums">{row.value}</td>
+                                <td className="py-2 pl-5">{row.context}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                        <p className="mt-2 text-sm text-on-coal-2">Source: ball-by-ball feed, {m.facts.overs} overs</p>
+                      </>
+                    )}
+                  </div>
+                </div>
+              )
+            )}
+            {loading && <p className="animate-pulse pl-[46px] text-on-coal-2">Reading the match</p>}
+            <div ref={scrollRef} />
           </div>
-        )}
-        <div ref={scrollRef} />
-      </div>
 
-      {/* Input */}
-      <div className="border-t border-slate-800/80 bg-obsidian-950/70 p-3">
-        {error && (
-          <p role="alert" className="mb-2 rounded-lg border border-rose-500/35 bg-rose-500/10 px-3 py-1.5 text-xs text-rose-300">
-            {error}
-          </p>
-        )}
-        <form onSubmit={(e) => { e.preventDefault(); ask(); }} className="flex items-center gap-2">
-          <input
-            type="text"
-            value={question}
-            onChange={(e) => setQuestion(e.target.value)}
-            maxLength={300}
-            placeholder="Ask about score, top scorer, run rate…"
-            className="kb-input h-10"
-            aria-label="Ask a question about the match"
-          />
-          <button
-            type="submit"
-            disabled={loading || !question.trim()}
-            className="kb-btn-primary h-10 w-10 shrink-0 px-0"
-            aria-label="Send question"
-          >
-            <Send className="h-4 w-4" />
-          </button>
-        </form>
+          <div className="border-t border-coal-3 pt-2">
+            <VoiceWave active={listening || loading} />
+            {error && <p role="alert" className="mb-3 bg-orange-soft px-3.5 py-2.5 text-sm font-semibold text-orange-ink">{error}</p>}
+            <form onSubmit={(e) => { e.preventDefault(); ask(); }} className="mt-1 flex gap-2">
+              <input
+                type="text"
+                value={question}
+                onChange={(e) => setQuestion(e.target.value)}
+                maxLength={300}
+                placeholder="Ask about this match"
+                className="kb-input"
+                aria-label="Ask a question about the match"
+              />
+              <button type="submit" disabled={loading || !question.trim()} className="kb-btn-primary shrink-0" aria-label="Send question">Send</button>
+            </form>
+          </div>
+        </div>
+        </div>
       </div>
     </section>
   );

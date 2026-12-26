@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CheckCircle2, Clock, Flame, Lock, Target, TrendingDown, TrendingUp } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { matchApi } from '../services/api';
-import { extractApiError, handleArrowKeys } from '../utils/formatters';
+import { extractApiError, handleArrowKeys, plural } from '../utils/formatters';
 
 const BUCKETS = [
-  { id: '0-5', label: '0–5', sub: 'Tight over', icon: TrendingDown, ring: 'border-sky-400 bg-sky-500/15 text-sky-200' },
-  { id: '6-10', label: '6–10', sub: 'Balanced', icon: TrendingUp, ring: 'border-emerald-400 bg-emerald-500/15 text-emerald-200' },
-  { id: '11+', label: '11+', sub: 'Big hitting', icon: Flame, ring: 'border-amber-400 bg-amber-500/15 text-amber-200' },
+  { id: '0-5', label: '0–5', sub: 'Tight over' },
+  { id: '6-10', label: '6–10', sub: 'Balanced' },
+  { id: '11+', label: '11+', sub: 'Big hitting' },
 ];
 
 export default function PredictionCard({ matchId, scoreboard, refreshTrigger, onPredicted }) {
@@ -66,69 +65,48 @@ export default function PredictionCard({ matchId, scoreboard, refreshTrigger, on
     }
   };
 
+  // Balls still to come before the target over starts
+  const ballsUntilLock = Math.min(6, Math.max(0, (targetOver - 1) * 6 - (scoreboard?.legalBalls || 0)));
+  const elapsed = ((6 - ballsUntilLock) / 6) * 100;
+
   return (
-    <section className="kb-card p-5" aria-label="Over predictions">
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-emerald-500/30 bg-emerald-500/15 text-emerald-400">
-            <Target className="h-4 w-4" />
+    <section aria-label="Over predictions">
+      <p className="label">Predictions</p>
+      <h2 className="headline mt-1 text-[1.75rem]">
+        {canPredictOver ? `How many runs in over ${targetOver}?` : 'Predictions are closed'}
+      </h2>
+
+      {canPredictOver && (
+        <>
+          <div className="mt-3 h-3 bg-paper-deep" role="progressbar" aria-label="Time until predictions lock" aria-valuemin={0} aria-valuemax={6} aria-valuenow={6 - ballsUntilLock}>
+            <div className="h-full origin-left bg-orange transition-transform duration-300" style={{ transform: `scaleX(${elapsed / 100})` }} />
           </div>
-          <div>
-            <h2 className="font-display text-base font-bold text-white">Predict Next Over</h2>
-            <p className="text-[11px] text-slate-400">
-              <span className="font-semibold text-emerald-400">+10</span> exact ·{' '}
-              <span className="font-semibold text-amber-300">+3</span> adjacent
-            </p>
-          </div>
-        </div>
-        {canPredictOver ? (
-          <span className="shrink-0 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-bold text-emerald-300">
-            Inn {innings} · Ov {targetOver}
-          </span>
-        ) : (
-          <span className="shrink-0 inline-flex items-center gap-1 rounded-full border border-slate-700 bg-obsidian-950 px-2.5 py-1 text-[11px] font-semibold text-slate-400">
-            <Lock className="h-3 w-3" /> Locked
-          </span>
-        )}
-      </div>
+          <p className="mt-2 flex justify-between gap-3 text-sm">
+            <strong className="font-bold">{ballsUntilLock > 0 ? `Locks in ${plural(ballsUntilLock, 'ball')}` : 'Locks on the next ball'}</strong>
+            <span>Innings {innings}</span>
+          </p>
+        </>
+      )}
 
       {!isAuthenticated ? (
-        <div className="kb-panel mt-4 p-5 text-center">
-          <Lock className="mx-auto h-5 w-5 text-slate-500" />
-          <p className="mt-2 text-xs font-medium text-slate-200">Sign in to make live over predictions</p>
-          <p className="mt-0.5 text-[11px] text-slate-500">Compete with fans on every over and top the leaderboard.</p>
-          <Link to="/login" className="kb-btn-primary mt-3.5 h-9 px-5 text-xs">
-            Log in to play
-          </Link>
-        </div>
+        <>
+          <p className="mt-2 text-sm text-ink-2">10 points for the right range, 3 for the one next to it.</p>
+          <Link to="/login" className="kb-btn-primary mt-4 w-full">Log in to play</Link>
+        </>
       ) : !canPredictOver ? (
-        <div className="mt-4 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-xs text-amber-200">
-          <div className="flex items-center gap-1.5 font-semibold">
-            <Lock className="h-3.5 w-3.5" />
-            All overs in Innings {innings} have started
-          </div>
-          <p className="mt-1 text-amber-200/80">Next prediction window opens automatically when the next innings starts.</p>
-        </div>
+        <p className="mt-2 text-sm text-ink-2">Every over in this innings has started. The next innings opens a new round.</p>
       ) : existingForTarget ? (
-        <div className="mt-4 animate-pop-in rounded-xl border border-emerald-500/35 bg-emerald-500/10 p-4">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-xs font-bold text-emerald-300">
-              <CheckCircle2 className="h-4 w-4" />
-              Prediction Locked
-            </div>
-            <span className="rounded-lg bg-emerald-500/20 px-2.5 py-0.5 font-display text-sm font-bold text-white">
-              {existingForTarget.bucket} runs
-            </span>
-          </div>
-          <p className="mt-1.5 text-xs text-slate-300">
-            Waiting for Innings {innings}, Over {targetOver} to complete for automatic scoring.
+        <div className="mt-4 flex animate-rise items-center gap-4 bg-ink px-4 py-3.5 text-on-coal">
+          <span className="figure shrink-0 whitespace-nowrap pt-1 text-5xl text-orange">{existingForTarget.bucket.replace('-', '–')}</span>
+          <p className="text-sm">
+            <strong className="block text-base font-bold">Prediction locked</strong>
+            Scored when over {targetOver} ends.
           </p>
         </div>
       ) : (
-        <div className="mt-4">
-          <div className="grid grid-cols-3 gap-2.5" role="radiogroup" aria-label="Runs bucket prediction" onKeyDown={handleArrowKeys}>
+        <>
+          <div className="mt-4 grid grid-cols-3 gap-2" role="radiogroup" aria-label="Runs bucket prediction" onKeyDown={handleArrowKeys}>
             {BUCKETS.map((b) => {
-              const Icon = b.icon;
               const active = selectedBucket === b.id;
               return (
                 <button
@@ -137,82 +115,47 @@ export default function PredictionCard({ matchId, scoreboard, refreshTrigger, on
                   role="radio"
                   aria-checked={active}
                   onClick={() => setSelectedBucket(b.id)}
-                  className={`group flex flex-col items-center rounded-xl border px-3 py-3.5 text-center transition-all active:scale-95 ${
-                    active
-                      ? `${b.ring} shadow-lg`
-                      : 'border-slate-700/80 bg-obsidian-950/80 text-slate-300 hover:border-slate-600 hover:bg-obsidian-850'
+                  className={`min-h-[88px] rounded-[3px] px-2 pb-2 pt-3 text-center transition-colors ${
+                    active ? 'bg-ink text-on-coal' : 'bg-paper-deep hover:bg-line'
                   }`}
                 >
-                  <Icon className={`h-4 w-4 ${active ? '' : 'text-slate-500 group-hover:text-slate-300'}`} />
-                  <div className="mt-1.5 font-display text-lg font-bold text-white">{b.label}</div>
-                  <div className="text-[10px] font-medium opacity-80">{b.sub}</div>
+                  <span className={`figure block whitespace-nowrap text-4xl ${active ? 'text-orange' : ''}`}>{b.label}</span>
+                  <span className="mt-1 block text-xs font-semibold">{b.sub}</span>
                 </button>
               );
             })}
           </div>
-
-          <button
-            type="button"
-            onClick={handleSubmit}
-            disabled={submitting}
-            className="kb-btn-primary mt-3.5 w-full"
-          >
-            {submitting ? 'Locking prediction…' : `Lock ${selectedBucket} runs for Over ${targetOver}`}
+          <button type="button" onClick={handleSubmit} disabled={submitting} className="kb-btn-primary mt-2 w-full">
+            {submitting ? 'Locking your prediction' : `Lock ${selectedBucket.replace('-', '–')} runs for over ${targetOver}`}
           </button>
-        </div>
+          <p className="mt-2 text-xs text-ink-2">10 points for the right range · 3 for the one next to it</p>
+        </>
       )}
 
       {feedback.text && (
-        <div
-          role="alert"
-          className={`mt-3 rounded-xl px-3.5 py-2.5 text-xs font-medium ${
-            feedback.type === 'success'
-              ? 'border border-emerald-500/35 bg-emerald-500/10 text-emerald-300'
-              : 'border border-rose-500/35 bg-rose-500/10 text-rose-300'
-          }`}
-        >
+        <p role="alert" className={`mt-3 px-3.5 py-2.5 text-sm font-semibold ${feedback.type === 'success' ? 'bg-ice-soft text-ice-ink' : 'bg-orange-soft text-orange-ink'}`}>
           {feedback.text}
-        </div>
+        </p>
       )}
 
-      {/* Prediction History */}
       {isAuthenticated && predictions.length > 0 && (
-        <div className="mt-5 border-t border-slate-800/80 pt-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Your Predictions</h3>
-            <span className="text-[10px] text-slate-500">{predictions.length} total</span>
-          </div>
-          <div className="mt-2.5 max-h-48 space-y-1.5 overflow-y-auto pr-1">
+        <>
+          <h3 className="label mt-5">Your results</h3>
+          <ul className="mt-1 max-h-44 overflow-y-auto text-sm" tabIndex={0} aria-label="Your predictions">
             {predictions.slice(0, 10).map((p) => (
-              <div
-                key={p.id}
-                className="kb-panel flex items-center justify-between px-3 py-2 text-xs"
-              >
-                <div className="flex items-center gap-2">
-                  <span className="font-semibold text-white">I{p.innings} · Ov {p.over}</span>
-                  <span className="rounded-md bg-obsidian-800 px-2 py-0.5 font-mono text-[10px] font-bold text-slate-200">
-                    {p.bucket}
-                  </span>
-                </div>
+              <li key={p.id} className="flex justify-between gap-3 border-b border-line py-2">
+                <span>Over {p.over} · {p.bucket.replace('-', '–')} runs</span>
                 {p.status === 'SCORED' ? (
-                  <span className={`font-bold tabular-nums ${
-                    p.pointsAwarded === 10
-                      ? 'text-emerald-400'
-                      : p.pointsAwarded === 3
-                      ? 'text-amber-300'
-                      : 'text-slate-500'
-                  }`}>
-                    {p.actualRuns}r · +{p.pointsAwarded} pts
+                  <span className={`shrink-0 tabular-nums ${p.pointsAwarded > 0 ? 'font-bold text-orange-ink' : 'text-ink-2'}`}>
+                    {plural(p.actualRuns, 'run')} · +{p.pointsAwarded}
                   </span>
                 ) : (
-                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-300/80">
-                    <Clock className="h-3 w-3" /> Pending
-                  </span>
+                  <span className="shrink-0 text-ink-2">In play</span>
                 )}
-              </div>
+              </li>
             ))}
-          </div>
-        </div>
+          </ul>
+        </>
       )}
     </section>
   );

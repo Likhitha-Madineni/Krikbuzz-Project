@@ -8,14 +8,50 @@ export function formatTime(isoString) {
 }
 
 export function getBallBadgeClasses(badge) {
-  if (!badge && badge !== 0) return 'bg-slate-800 text-slate-300 border-slate-700';
+  if (!badge && badge !== 0) return 'bg-coal-3 text-on-coal-2';
   const s = String(badge).toUpperCase();
-  if (s === 'W') return 'bg-rose-500/20 text-rose-300 border-rose-500/50 ring-1 ring-rose-500/30';
-  if (s === '6') return 'bg-emerald-500/25 text-emerald-300 border-emerald-400/60 ring-1 ring-emerald-400/30';
-  if (s === '4') return 'bg-sky-500/25 text-sky-300 border-sky-400/60 ring-1 ring-sky-400/30';
-  if (s.includes('WD') || s.includes('NB')) return 'bg-amber-500/20 text-amber-300 border-amber-500/40';
-  if (s === '0') return 'bg-slate-800/80 text-slate-400 border-slate-700/80';
-  return 'bg-navy-800 text-slate-100 border-slate-600/80';
+  if (s === 'W') return 'bg-red text-on-coal';
+  if (s === '6') return 'bg-orange text-ink';
+  if (s === '4') return 'bg-coal-3 text-ice';
+  if (s === '0') return 'bg-coal-3 text-on-coal-2';
+  return 'bg-coal-3 text-on-coal';
+}
+
+/** "1 run", "2 runs". */
+export function plural(count, word) {
+  return `${count} ${word}${count === 1 ? '' : 's'}`;
+}
+
+/** Spoken form of a badge, for screen readers. */
+export function describeBadge(badge) {
+  const text = String(badge ?? '');
+  if (text === 'W') return 'wicket';
+  if (text === '0') return 'no run';
+  const count = parseInt(text, 10) || 1;
+  if (/WD$/.test(text)) return plural(count, 'wide');
+  if (/NB$/.test(text)) return 'no-ball';
+  if (/LB$/.test(text)) return plural(count, 'leg bye');
+  if (/B$/.test(text)) return plural(count, 'bye');
+  return plural(count, 'run');
+}
+
+/** "1 run(s)" becomes "1 run", "3 run(s)" becomes "3 runs". */
+export function tidyPlurals(text = '') {
+  return text.replace(/(\d+)( [\w-]+(?: [\w-]+)?)\(s\)/g, (_, count, word) => `${count}${word}${count === '1' ? '' : 's'}`);
+}
+
+/** Short name of what happened: "Four", "2 runs", "Wide". */
+export function describeBall(ball) {
+  if (!ball) return '';
+  if (ball.isWicket) return 'Wicket';
+  if (ball.extraType === 'WIDE') return ball.extrasRuns > 1 ? `${ball.extrasRuns} wides` : 'Wide';
+  if (ball.extraType === 'NO_BALL') return 'No-ball';
+  if (ball.extraType === 'BYE') return plural(ball.extrasRuns, 'bye');
+  if (ball.extraType === 'LEG_BYE') return plural(ball.extrasRuns, 'leg bye');
+  if (ball.runsOffBat === 6) return 'Six';
+  if (ball.runsOffBat === 4) return 'Four';
+  if (ball.runsOffBat === 0) return 'Dot';
+  return plural(ball.runsOffBat, 'run');
 }
 
 export function getBallLabel(ball) {

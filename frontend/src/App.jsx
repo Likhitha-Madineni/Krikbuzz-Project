@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
+import Footer from './components/Footer';
 import Navbar from './components/Navbar';
 import ProtectedRoute from './routes/ProtectedRoute';
 import OverviewPage from './pages/OverviewPage';
@@ -38,9 +39,10 @@ function AppShell() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col">
+    <div className="flex min-h-[100dvh] flex-col">
+      <a href="#main" className="kb-btn-primary sr-only z-50 focus:not-sr-only focus:fixed focus:left-4 focus:top-3">Skip to content</a>
       <Navbar notifEnabled={notifEnabled} onToggleNotif={handleToggleNotif} />
-      <main className="flex-1">
+      <main id="main" tabIndex={-1} className="flex-1 focus:outline-none">
         <Routes>
           <Route path="/" element={<OverviewPage />} />
           <Route path="/match/:id" element={<LiveMatchPage notifEnabled={notifEnabled} />} />
@@ -55,9 +57,7 @@ function AppShell() {
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </main>
-      <footer className="border-t border-slate-800/70 bg-obsidian-950/60 py-5 text-center text-xs text-slate-500">
-        Krikbuzz Live · Real-time AI Cricket Match Centre
-      </footer>
+      <Footer />
     </div>
   );
 }

@@ -1,151 +1,56 @@
-import { Radio, Sparkles } from 'lucide-react';
-import { formatTime, getBallBadgeClasses, getBallLabel } from '../utils/formatters';
+import { useState } from 'react';
+import { describeBall, plural, tidyPlurals } from '../utils/formatters';
+
+const SHOWN = 8;
 
 export default function BallFeed({ balls }) {
+  const [showAll, setShowAll] = useState(false);
+
   if (!balls || balls.length === 0) {
     return (
-      <div className="kb-card p-10 text-center">
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-emerald-500/30 bg-emerald-500/10">
-          <Radio className="h-6 w-6 text-emerald-400 animate-pulse-live" />
-        </div>
-        <p className="mt-3 font-display text-base font-bold text-white">Waiting for the next delivery…</p>
-        <p className="mt-1 text-xs text-slate-400">Live ball-by-ball updates stream automatically every ~3 seconds.</p>
+      <div className="py-6">
+        <p className="headline text-2xl">Waiting for the next delivery</p>
+        <p className="mt-1 text-ink-2">Each ball appears here the moment it is bowled.</p>
       </div>
     );
   }
 
-  // Group deliveries by (innings, overNo) for broadcast-style timeline clarity
-  const groups = [];
-  for (const ball of balls) {
-    const key = `${ball.innings}-${ball.overNo}`;
-    let group = groups.find((g) => g.key === key);
-    if (!group) {
-      group = { key, innings: ball.innings, overNo: ball.overNo, balls: [], totalRuns: 0, wickets: 0 };
-      groups.push(group);
-    }
-    group.balls.push(ball);
-    group.totalRuns += ball.totalRuns || 0;
-    if (ball.isWicket) group.wickets += 1;
-  }
+  const visible = showAll ? balls : balls.slice(0, SHOWN);
 
   return (
-    <div className="space-y-4" role="feed" aria-label="Ball by ball commentary timeline">
-      {groups.map((group) => (
-        <div key={group.key} className="space-y-2">
-          {/* Over Header */}
-          <div className="flex items-center justify-between rounded-xl border border-slate-800/80 bg-obsidian-950/90 px-3.5 py-2">
-            <div className="flex items-center gap-2">
-              <span className="font-display text-xs font-bold uppercase tracking-wider text-emerald-400">
-                Innings {group.innings} · Over {group.overNo}
+    <div>
+      <div role="feed" aria-label="Ball by ball commentary timeline">
+        {visible.map((ball, i) => {
+          const isWicket = ball.isWicket;
+          const isBoundary = !isWicket && ball.extraType === 'NONE' && (ball.runsOffBat === 4 || ball.runsOffBat === 6);
+          const dot = i === 0 || isBoundary ? 'bg-orange' : isWicket ? 'bg-red' : 'bg-ink';
+          const isNewInnings = i > 0 && visible[i - 1].innings !== ball.innings;
+          return (
+            <article key={ball.seq} className="relative grid animate-rise grid-cols-[56px_18px_minmax(0,1fr)] gap-x-2 pb-6">
+              <p className="figure pt-0.5 text-right text-xl tabular-nums">
+                <span className="sr-only">Over </span>{ball.overNotation}
+              </p>
+              <span className="relative flex justify-center" aria-hidden="true">
+                {i < visible.length - 1 && <span className="absolute bottom-[-32px] top-2 w-px bg-line-strong" />}
+                <span className={`relative mt-[7px] h-2.5 w-2.5 rounded-full ${dot}`} />
               </span>
-              <span className="text-[11px] text-slate-400 tabular-nums">
-                {group.totalRuns} runs · {group.wickets} wkt
-              </span>
-            </div>
-            <div className="flex items-center gap-1">
-              {[...group.balls].reverse().map((b) => {
-                const bg = getBallLabel(b);
-                return (
-                  <span
-                    key={b.seq}
-                    className={`inline-flex h-5 min-w-[1.25rem] items-center justify-center rounded-full border px-1 text-[9px] font-bold ${getBallBadgeClasses(bg)}`}
-                  >
-                    {bg}
-                  </span>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Deliveries inside this over */}
-          <div className="space-y-2">
-            {group.balls.map((ball) => {
-              const badge = getBallLabel(ball);
-              const isBig = ball.isWicket || ball.runsOffBat === 6 || ball.runsOffBat === 4;
-              return (
-                <article
-                  key={ball.seq}
-                  className={`kb-card animate-slide-in p-4 transition-colors ${
-                    ball.isWicket
-                      ? 'border-rose-500/45 bg-rose-950/15'
-                      : ball.runsOffBat === 6
-                      ? 'border-emerald-500/45 bg-emerald-950/15'
-                      : ball.runsOffBat === 4
-                      ? 'border-sky-500/35 bg-sky-950/10'
-                      : 'hover:border-slate-700'
-                  }`}
-                >
-                  <div className="flex items-start gap-3.5">
-                    <div className="flex shrink-0 flex-col items-center gap-1 pt-0.5">
-                      <span
-                        className={`inline-flex h-10 min-w-[2.5rem] items-center justify-center rounded-xl border px-2 font-display text-sm font-bold tabular-nums ${getBallBadgeClasses(badge)}`}
-                      >
-                        {badge}
-                      </span>
-                      <span className="font-mono text-[10px] font-semibold text-slate-400">
-                        {ball.overNotation}
-                      </span>
-                    </div>
-
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="text-sm font-semibold text-white">
-                          {ball.bowler} <span className="font-normal text-slate-500">to</span> {ball.batter}
-                        </div>
-                        <div className="flex items-center gap-2 text-[10px] text-slate-500">
-                          <span className="rounded-md border border-slate-800 bg-obsidian-950 px-1.5 py-0.5 font-mono text-slate-400">
-                            #{ball.seq}
-                          </span>
-                          <span className="tabular-nums">{formatTime(ball.createdAt)}</span>
-                        </div>
-                      </div>
-
-                      <div className={`mt-1 text-xs font-semibold ${
-                        ball.isWicket
-                          ? 'text-rose-300'
-                          : ball.runsOffBat === 6
-                          ? 'text-emerald-300'
-                          : ball.runsOffBat === 4
-                          ? 'text-sky-300'
-                          : 'text-slate-300'
-                      }`}>
-                        {ball.eventSummary}
-                      </div>
-
-                      {ball.commentary ? (
-                        <div className={`mt-2 flex items-start gap-2 rounded-xl border px-3 py-2 text-xs leading-relaxed ${
-                          isBig
-                            ? 'border-slate-700/70 bg-obsidian-950/80 text-slate-100'
-                            : 'border-slate-800/80 bg-obsidian-950/60 text-slate-300'
-                        }`}>
-                          <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
-                          <div className="min-w-0 flex-1">
-                            <span>{ball.commentary}</span>
-                            {ball.commentarySource === 'gemini' && (
-                              <span className="ml-2 inline-flex rounded border border-emerald-500/30 bg-emerald-500/15 px-1.5 py-0.5 align-middle text-[9px] font-bold uppercase tracking-wider text-emerald-300">
-                                Gemini AI
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="mt-2 flex items-center gap-2 text-[11px] text-slate-500">
-                          <span className="flex gap-0.5">
-                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500/70 animate-typing-dot" />
-                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500/70 animate-typing-dot [animation-delay:0.15s]" />
-                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500/70 animate-typing-dot [animation-delay:0.3s]" />
-                          </span>
-                          Generating AI commentary…
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        </div>
-      ))}
+              <div className="min-w-0 pl-2">
+                {isNewInnings && <p className="label mb-1">Innings {ball.innings}</p>}
+                <p className="max-w-[64ch] text-ink-2">
+                  <strong className={`font-bold uppercase ${isWicket ? 'text-red' : 'text-ink'}`}>{describeBall(ball)}.</strong>{' '}
+                  {ball.commentary ? tidyPlurals(ball.commentary.replace(/^(four|six|dot ball)! /i, '')) : `${ball.bowler} to ${ball.batter}.`}
+                  {ball.commentarySource === 'gemini' && <span className="sr-only"> Written by AI.</span>}
+                </p>
+              </div>
+            </article>
+          );
+        })}
+      </div>
+      {balls.length > SHOWN && (
+        <button type="button" onClick={() => setShowAll((v) => !v)} aria-expanded={showAll} className="kb-link min-h-[44px]">
+          {showAll ? 'Show fewer balls' : `Show all ${plural(balls.length, 'ball')}`}
+        </button>
+      )}
     </div>
   );
 }

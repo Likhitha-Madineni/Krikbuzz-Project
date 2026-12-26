@@ -1,10 +1,7 @@
 const AVATAR_TONES = [
-  'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
-  'bg-sky-500/20 text-sky-300 border-sky-500/40',
-  'bg-amber-500/20 text-amber-300 border-amber-500/40',
-  'bg-violet-500/20 text-violet-300 border-violet-500/40',
-  'bg-rose-500/20 text-rose-300 border-rose-500/40',
-  'bg-teal-500/20 text-teal-300 border-teal-500/40',
+  'bg-orange text-ink',
+  'bg-ice text-ink',
+  'bg-on-coal text-ink',
 ];
 
 function hashName(name = '') {
@@ -25,15 +22,15 @@ export function getInitials(name = 'Fan') {
 export default function UserAvatar({ name = 'Fan', size = 'sm', className = '' }) {
   const tone = AVATAR_TONES[hashName(name) % AVATAR_TONES.length];
   const sizeClass = {
-    xs: 'h-6 w-6 text-[10px]',
-    sm: 'h-8 w-8 text-[11px]',
-    md: 'h-10 w-10 text-xs',
-    lg: 'h-14 w-14 text-base',
-  }[size] || 'h-8 w-8 text-[11px]';
+    xs: 'h-7 w-7 text-xs',
+    sm: 'h-9 w-9 text-base',
+    md: 'h-11 w-11 text-lg',
+    lg: 'h-20 w-20 text-4xl',
+  }[size] || 'h-9 w-9 text-base';
 
   return (
     <div
-      className={`flex shrink-0 items-center justify-center rounded-full border font-display font-bold ${sizeClass} ${tone} ${className}`}
+      className={`flex shrink-0 items-center justify-center rounded-[3px] pt-0.5 font-display font-bold leading-none ${sizeClass} ${tone} ${className}`}
       aria-hidden="true"
     >
       {getInitials(name)}
