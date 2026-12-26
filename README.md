@@ -84,9 +84,10 @@ krikbuzz-live/
 | **M5** | Realtime fan chat, 5 msgs / 10s rate limit (`429`), AI moderation (`422`, never broadcast) | Complete |
 | **M6a** | Async one-line commentary per ball (never blocks live feed). Written by Gemini while someone is watching; falls back to a line built from the ball's recorded facts when Gemini is unavailable or out of quota | Complete |
 | **M6b** | Grounded "Ask the Match" Q&A from PostgreSQL stats + out-of-scope refusal | Complete |
-| **M7** | Responsive mobile-first dark navy/emerald UI, skeletons, empty/error states, ARIA/keyboard | Complete |
+| **M7** | Responsive mobile-first broadcast-style UI, skeletons, empty/error states, ARIA/keyboard | Complete |
 | **G1** | Redis Pub/Sub bridge for multi-instance WebSocket scaling (`REDIS_ENABLED=true`) | Implemented; not yet tested end to end |
 | **G2** | AI innings summary with 3 grounded highlights when innings ends | Complete |
+| **Extra** | "While you were away": a returning fan sees what they missed (balls, runs, wickets), built from the reconnect replay | Complete |
 | **Bonus** | PWA offline scorecard (`sw.js` + `manifest.json` + localStorage fallback). Opens offline after one visit | Complete |
 | **Bonus** | Browser notifications for wickets (while the match page is open) | Complete |
 | **Bonus** | Voice "Ask the match" (Web Speech API) | Implemented; not yet tested end to end |
@@ -211,6 +212,7 @@ The root `Dockerfile` builds the React app into the Spring Boot server, so the w
 
 - **Development assistance:** Used AI coding assistance to scaffold layered Spring Boot boilerplate, React components, Tailwind styling, Flyway SQL migration, and unit tests, then reviewed and structured every module for full walkthrough ownership.
 - **Audit and fixes (Claude Code):** ran an M1-M7 functional audit against real PostgreSQL and wrote fixes and regression tests for what it found. Main fixes: balls stopping for connected viewers after a match restart, one frozen viewer delaying everyone, predictions accepted after an over had started, a batter being skipped, incorrect HTTP error codes, mobile layout overflow, and grounded answers for "who is batting/bowling".
+- **Interface redesign (Claude Code):** rebuilt the React screens from my design mockup, and added the last-result bar and the "While you were away" summary.
 - **Runtime AI (Google Gemini API):**
   - `AiCommentaryService`: one-line commentary per ball strictly from verified ball fields (async, non-blocking). One request covers several balls to stay within the free per-minute quota.
   - `AskMatchAiService`: core questions (score, wickets, run rate, who is batting or bowling) are answered directly from PostgreSQL. Gemini words other answers using only those computed statistics, with out-of-scope refusals.

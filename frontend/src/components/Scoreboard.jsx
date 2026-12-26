@@ -1,361 +1,366 @@
 import { useState } from 'react';
-import { Activity, RefreshCw, Trophy, Wifi, WifiOff, Zap } from 'lucide-react';
-import { getBallBadgeClasses } from '../utils/formatters';
-import TeamCrest from './TeamCrest';
+import { RefreshCw } from 'lucide-react';
+import LastResult from './LastResult';
+import { describeBadge, formatTime, getBallBadgeClasses, plural } from '../utils/formatters';
 
-export default function Scoreboard({ scoreboard, wsStatus, isOfflineCache, replayedCount, onRefresh }) {
-  const [cardTab, setCardTab] = useState('batting');
+const cardTabs = [
+  { id: 'commentary', label: 'Commentary' },
+  { id: 'batting', label: 'Batting' },
+  { id: 'bowling', label: 'Bowling' },
+  { id: 'overs', label: 'Overs' },
+];
+
+/**
+ * `view="hero"` is the charcoal live scoreboard. `view="card"` is the tabbed match centre, with the
+ * commentary passed in as `children`. `brief` keeps only the score on phones while another section is open.
+ */
+export default function Scoreboard({ scoreboard, wsStatus, isOfflineCache, replayedCount, onRefresh, view = 'hero', latestBall, brief = false, children }) {
+  const [cardTab, setCardTab] = useState('commentary');
 
   if (!scoreboard) return null;
 
   const statusMeta = {
-    live: { label: 'LIVE · <1s WS', dot: 'bg-emerald-400 animate-pulse-live', icon: Wifi, pill: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300' },
-    connecting: { label: 'Connecting…', dot: 'bg-amber-400 animate-pulse', icon: Wifi, pill: 'border-amber-500/40 bg-amber-500/15 text-amber-300' },
-    reconnecting: { label: 'Replaying missed balls…', dot: 'bg-amber-400 animate-pulse', icon: RefreshCw, pill: 'border-amber-500/40 bg-amber-500/15 text-amber-300' },
-    offline: { label: 'Offline cache', dot: 'bg-rose-400', icon: WifiOff, pill: 'border-rose-500/40 bg-rose-500/15 text-rose-300' },
-  }[wsStatus] || { label: 'LIVE', dot: 'bg-emerald-400', icon: Wifi, pill: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300' };
+    live: { label: 'Live', tone: 'text-orange' },
+    connecting: { label: 'Connecting', tone: 'text-on-coal-2' },
+    reconnecting: { label: 'Catching up', tone: 'text-ice' },
+    offline: { label: 'Offline', tone: 'text-on-coal-2' },
+  }[wsStatus] || { label: 'Live', tone: 'text-orange' };
 
-  const StatusIcon = statusMeta.icon;
   const maxLegal = (scoreboard.totalOvers || 5) * 6;
-  const progressPct = Math.min(100, Math.round(((scoreboard.legalBalls || 0) / maxLegal) * 100));
 
   const strikerStats = (scoreboard.battingCard || []).find((b) => b.name === scoreboard.currentStriker);
   const nonStrikerStats = (scoreboard.battingCard || []).find((b) => b.name === scoreboard.currentNonStriker);
   const bowlerStats = (scoreboard.bowlingCard || []).find((b) => b.name === scoreboard.currentBowler);
 
-  return (
-    <section
-      className="kb-card overflow-hidden border-slate-700/80"
-      aria-label="Live broadcast scoreboard"
-      aria-live="polite"
-    >
-      {/* Broadcast Hero Panel */}
-      <div className="relative overflow-hidden bg-gradient-to-br from-obsidian-850 via-obsidian-900 to-obsidian-950 stadium-grid-overlay px-5 py-5 sm:px-7 sm:py-6">
-        <div className="pointer-events-none absolute -right-20 -top-24 h-64 w-64 rounded-full bg-emerald-500/10 blur-3xl" />
-
-        {/* Top status strip */}
-        <div className="relative flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider ${statusMeta.pill}`}>
-              <span className={`h-2 w-2 rounded-full ${statusMeta.dot}`} />
-              {statusMeta.label}
-            </span>
-            <span className="rounded-full border border-slate-700/80 bg-obsidian-950/70 px-2.5 py-1 text-[11px] font-medium text-slate-300">
-              Innings {scoreboard.currentInnings} of 2
-            </span>
-            <span className="hidden rounded-full border border-slate-800 bg-obsidian-950/60 px-2.5 py-1 font-mono text-[11px] text-slate-400 sm:inline-block">
-              SEQ #{scoreboard.lastSeq}
-            </span>
-            {replayedCount > 0 && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-sky-500/40 bg-sky-500/15 px-2.5 py-1 text-[11px] font-semibold text-sky-300">
-                <Zap className="h-3 w-3" /> +{replayedCount} replayed
-              </span>
-            )}
-          </div>
-
-          <button
-            type="button"
-            onClick={onRefresh}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-700/80 bg-obsidian-900/80 px-3 text-xs font-medium text-slate-300 transition hover:border-emerald-500/40 hover:text-white"
-            aria-label="Sync scoreboard"
-          >
-            <StatusIcon className="h-3.5 w-3.5" />
-            Sync
-          </button>
-        </div>
-
-        {/* Title */}
-        <div className="relative mt-3 text-xs font-medium uppercase tracking-widest text-slate-400">
-          {scoreboard.title}
-        </div>
-
-        {isOfflineCache && (
-          <div className="mt-3 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-200">
-            Offline mode — showing the last cached scorecard. Live updates will resume automatically.
-          </div>
-        )}
-
-        {/* Matchup & Primary Score */}
-        <div className="relative mt-4 flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:gap-6">
-            <div className="flex items-center gap-3">
-              <TeamCrest name={scoreboard.battingTeam} size="lg" active />
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="font-display text-sm font-bold uppercase tracking-wider text-emerald-400">
-                    {scoreboard.battingTeam}
-                  </span>
-                  <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold uppercase text-emerald-300">
-                    Batting
-                  </span>
-                </div>
-                <div className="mt-0.5 flex items-baseline gap-2.5">
-                  <span className="font-display text-4xl font-bold tracking-tight text-white tabular-nums sm:text-5xl">
-                    {scoreboard.totalRuns}/{scoreboard.wickets}
-                  </span>
-                  <span className="text-base font-semibold text-slate-300 tabular-nums sm:text-lg">
-                    ({scoreboard.overs}/{scoreboard.totalOvers})
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            <div className="hidden h-12 w-px bg-slate-800 sm:block" />
-
-            <div className="flex items-center gap-3 opacity-85">
-              <TeamCrest name={scoreboard.bowlingTeam} size="md" />
-              <div className="text-xs">
-                <div className="font-semibold uppercase tracking-wider text-slate-400">Bowling</div>
-                <div className="font-display text-base font-bold text-slate-200">{scoreboard.bowlingTeam}</div>
-              </div>
-            </div>
-          </div>
-
-          {/* Key Metric Tiles */}
-          <div className="grid grid-cols-3 gap-2.5 sm:flex sm:flex-wrap">
-            <div className="kb-panel px-4 py-2.5 text-center sm:text-left">
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">CRR</div>
-              <div className="font-display text-xl font-bold text-emerald-400 tabular-nums">
-                {Number(scoreboard.runRate || 0).toFixed(2)}
-              </div>
-            </div>
-            {scoreboard.targetRuns != null ? (
-              <>
-                <div className="kb-panel px-4 py-2.5 text-center sm:text-left">
-                  <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Target</div>
-                  <div className="font-display text-xl font-bold text-white tabular-nums">{scoreboard.targetRuns}</div>
-                </div>
-                <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-4 py-2.5 text-center sm:text-left">
-                  <div className="text-[10px] font-semibold uppercase tracking-wider text-amber-300">RRR</div>
-                  <div className="font-display text-xl font-bold text-amber-300 tabular-nums">
-                    {scoreboard.requiredRunRate != null ? Number(scoreboard.requiredRunRate).toFixed(2) : '—'}
-                  </div>
-                </div>
-              </>
-            ) : (
-              <>
-                <div className="kb-panel px-4 py-2.5 text-center sm:text-left">
-                  <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Balls Left</div>
-                  <div className="font-display text-xl font-bold text-white tabular-nums">
-                    {Math.max(0, maxLegal - (scoreboard.legalBalls || 0))}
-                  </div>
-                </div>
-                <div className="kb-panel px-4 py-2.5 text-center sm:text-left">
-                  <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Next Over</div>
-                  <div className="font-display text-xl font-bold text-sky-300 tabular-nums">
-                    {scoreboard.nextPredictableOver <= scoreboard.totalOvers ? `Ov ${scoreboard.nextPredictableOver}` : 'Done'}
-                  </div>
-                </div>
-              </>
-            )}
-          </div>
-        </div>
-
-        {/* Innings progress bar */}
-        <div className="relative mt-4">
-          <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800/90">
-            <div
-              className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-300 transition-all duration-500"
-              style={{ width: `${progressPct}%` }}
-            />
-          </div>
-        </div>
-
-        {/* Target / Result Banner */}
-        {(scoreboard.matchResult || scoreboard.runsNeeded != null) && (
-          <div className="relative mt-3.5 flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-xs font-semibold text-emerald-200">
-            <Trophy className="h-4 w-4 shrink-0 text-emerald-400" />
-            {scoreboard.matchResult
-              ? scoreboard.matchResult
-              : `${scoreboard.battingTeam} need ${scoreboard.runsNeeded} runs off ${scoreboard.ballsRemaining} balls`}
-          </div>
-        )}
-
-        {/* Crease Strip — Live Batters & Bowler */}
-        <div className="relative mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-          <div className="kb-panel flex items-center justify-between px-3.5 py-2.5">
-            <div>
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-emerald-400">On Strike *</div>
-              <div className="text-sm font-bold text-white">{scoreboard.currentStriker || '—'}</div>
-            </div>
-            <div className="text-right tabular-nums">
-              <div className="font-display text-base font-bold text-white">
-                {strikerStats ? `${strikerStats.runs}` : '0'}
-                <span className="ml-1 text-xs font-normal text-slate-400">({strikerStats?.balls ?? 0})</span>
-              </div>
-              <div className="text-[10px] text-slate-400">SR {strikerStats ? Number(strikerStats.strikeRate).toFixed(0) : '0'}</div>
-            </div>
-          </div>
-
-          <div className="kb-panel flex items-center justify-between px-3.5 py-2.5">
-            <div>
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Non-Striker</div>
-              <div className="text-sm font-semibold text-slate-200">{scoreboard.currentNonStriker || '—'}</div>
-            </div>
-            <div className="text-right tabular-nums">
-              <div className="font-display text-base font-bold text-slate-200">
-                {nonStrikerStats ? `${nonStrikerStats.runs}` : '0'}
-                <span className="ml-1 text-xs font-normal text-slate-400">({nonStrikerStats?.balls ?? 0})</span>
-              </div>
-              <div className="text-[10px] text-slate-400">SR {nonStrikerStats ? Number(nonStrikerStats.strikeRate).toFixed(0) : '0'}</div>
-            </div>
-          </div>
-
-          <div className="kb-panel flex items-center justify-between border-sky-500/25 px-3.5 py-2.5">
-            <div>
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-sky-400">Bowling</div>
-              <div className="text-sm font-bold text-white">{scoreboard.currentBowler || '—'}</div>
-            </div>
-            <div className="text-right tabular-nums">
-              <div className="font-display text-base font-bold text-sky-300">
-                {bowlerStats ? `${bowlerStats.wickets}-${bowlerStats.runs}` : '0-0'}
-              </div>
-              <div className="text-[10px] text-slate-400">{bowlerStats?.overs ?? '0.0'} ov</div>
-            </div>
-          </div>
-        </div>
-
-        {/* Recent deliveries strip */}
-        <div className="relative mt-4 flex items-center gap-2 overflow-x-auto pb-0.5" tabIndex={0} role="group" aria-label="Recent balls">
-          <span className="flex shrink-0 items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-            <Activity className="h-3.5 w-3.5 text-emerald-400" />
-            Recent:
-          </span>
-          {(scoreboard.recentBalls || []).length === 0 ? (
-            <span className="text-xs text-slate-500">Waiting for first delivery…</span>
-          ) : (
-            scoreboard.recentBalls.map((badge, i) => (
-              <span
-                key={`${i}-${badge}`}
-                className={`inline-flex h-8 min-w-[2rem] shrink-0 items-center justify-center rounded-full border px-2 text-xs font-bold tabular-nums transition-transform hover:scale-105 ${getBallBadgeClasses(badge)}`}
-              >
-                {badge}
-              </span>
-            ))
-          )}
-        </div>
-      </div>
-
-      {/* Expandable Full Scorecard Tabs */}
-      <div className="border-t border-slate-800/80 bg-obsidian-950/60 px-5 py-3.5 sm:px-7">
-        <div className="flex items-center gap-1.5">
-          {[
-            { id: 'batting', label: 'Batting Scorecard' },
-            { id: 'bowling', label: 'Bowling Figures' },
-            { id: 'overs', label: 'Over-by-Over' },
-          ].map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setCardTab(tab.id)}
-              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                cardTab === tab.id
-                  ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-inset ring-emerald-500/35'
-                  : 'text-slate-400 hover:bg-obsidian-800 hover:text-white'
-              }`}
-            >
+  if (view === 'card') {
+    return (
+      <section aria-label="Match centre">
+        <div className="flex gap-7 overflow-x-auto overflow-y-hidden border-b border-line pb-px">
+          {cardTabs.map((tab) => (
+            <button key={tab.id} type="button" onClick={() => setCardTab(tab.id)} aria-pressed={cardTab === tab.id} data-active={cardTab === tab.id} className="kb-tab">
               {tab.label}
             </button>
           ))}
         </div>
-
-        <div className="mt-3 overflow-x-auto">
-          {cardTab === 'batting' && (
-            <table className="w-full text-left text-xs tabular-nums">
-              <thead>
-                <tr className="border-b border-slate-800 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                  <th className="py-2.5 pr-4">Batter</th>
-                  <th className="px-2.5 py-2.5 text-right">R</th>
-                  <th className="px-2.5 py-2.5 text-right">B</th>
-                  <th className="px-2.5 py-2.5 text-right">4s</th>
-                  <th className="px-2.5 py-2.5 text-right">6s</th>
-                  <th className="pl-2.5 py-2.5 text-right">SR</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800/50">
-                {(scoreboard.battingCard || []).length === 0 ? (
-                  <tr><td colSpan={6} className="py-5 text-center text-slate-500">No deliveries bowled yet.</td></tr>
-                ) : (
-                  scoreboard.battingCard.map((b) => (
-                    <tr key={b.name} className="transition hover:bg-obsidian-850/60">
-                      <td className="py-2.5 pr-4">
-                        <div className="font-semibold text-white">
-                          {b.name}{' '}
-                          {!b.out && <span className="ml-0.5 text-emerald-400">*</span>}
-                        </div>
-                        <div className="text-[11px] text-slate-500">{b.dismissal}</div>
-                      </td>
-                      <td className="px-2.5 py-2.5 text-right font-display text-sm font-bold text-white">{b.runs}</td>
-                      <td className="px-2.5 py-2.5 text-right text-slate-300">{b.balls}</td>
-                      <td className="px-2.5 py-2.5 text-right font-medium text-sky-300">{b.fours}</td>
-                      <td className="px-2.5 py-2.5 text-right font-medium text-emerald-300">{b.sixes}</td>
-                      <td className="pl-2.5 py-2.5 text-right text-slate-300">{Number(b.strikeRate).toFixed(1)}</td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
+        <div key={cardTab} className="animate-rise pt-5">
+          {cardTab === 'commentary' && (
+            <>
+              {children}
+              <div className="mt-10"><BattingTable scoreboard={scoreboard} /></div>
+            </>
           )}
-
-          {cardTab === 'bowling' && (
-            <table className="w-full text-left text-xs tabular-nums">
-              <thead>
-                <tr className="border-b border-slate-800 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                  <th className="py-2.5 pr-4">Bowler</th>
-                  <th className="px-2.5 py-2.5 text-right">O</th>
-                  <th className="px-2.5 py-2.5 text-right">R</th>
-                  <th className="px-2.5 py-2.5 text-right">W</th>
-                  <th className="pl-2.5 py-2.5 text-right">ECON</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800/50">
-                {(scoreboard.bowlingCard || []).length === 0 ? (
-                  <tr><td colSpan={5} className="py-5 text-center text-slate-500">No bowling figures yet.</td></tr>
-                ) : (
-                  scoreboard.bowlingCard.map((bw) => (
-                    <tr key={bw.name} className="transition hover:bg-obsidian-850/60">
-                      <td className="py-2.5 pr-4 font-semibold text-white">{bw.name}</td>
-                      <td className="px-2.5 py-2.5 text-right text-slate-300">{bw.overs}</td>
-                      <td className="px-2.5 py-2.5 text-right text-slate-300">{bw.runs}</td>
-                      <td className="px-2.5 py-2.5 text-right font-display text-sm font-bold text-rose-300">{bw.wickets}</td>
-                      <td className="pl-2.5 py-2.5 text-right font-semibold text-emerald-300">{Number(bw.economy).toFixed(2)}</td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          )}
-
-          {cardTab === 'overs' && (
-            <div className="grid gap-2 py-1 sm:grid-cols-2">
-              {(scoreboard.overSummaries || []).length === 0 ? (
-                <p className="col-span-full py-5 text-center text-slate-500">No overs started yet.</p>
-              ) : (
-                [...scoreboard.overSummaries].reverse().map((ov) => (
-                  <div key={`${ov.innings}-${ov.overNo}`} className="kb-panel flex items-center justify-between gap-3 px-3.5 py-2.5">
-                    <div className="shrink-0">
-                      <div className="text-xs font-bold text-white">Over {ov.overNo}</div>
-                      <div className="text-[11px] text-slate-400 tabular-nums">
-                        {ov.runs} runs · {ov.wickets} wkt
-                      </div>
-                    </div>
-                    <div className="flex flex-wrap justify-end gap-1.5">
-                      {ov.badges.map((bg, idx) => (
-                        <span
-                          key={idx}
-                          className={`inline-flex h-7 min-w-[1.75rem] items-center justify-center rounded-full border px-1.5 text-[10px] font-bold ${getBallBadgeClasses(bg)}`}
-                        >
-                          {bg}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-          )}
+          {cardTab === 'batting' && <BattingTable scoreboard={scoreboard} />}
+          {cardTab === 'bowling' && <BowlingTable scoreboard={scoreboard} />}
+          {cardTab === 'overs' && <OversTable scoreboard={scoreboard} />}
         </div>
+      </section>
+    );
+  }
+
+  const isUpcoming = scoreboard.status === 'UPCOMING';
+  const chasing = scoreboard.targetRuns != null;
+  const ballsLeft = Math.max(0, maxLegal - (scoreboard.legalBalls || 0));
+  const inningsOver = ballsLeft === 0 || scoreboard.wickets >= 10 || Boolean(scoreboard.matchResult);
+  const phoneDetail = brief ? 'hidden lg:block' : '';
+  const none = <span aria-label="Not yet">–</span>;
+
+  let situation = `${scoreboard.battingTeam} are setting a target`;
+  if (scoreboard.matchResult) situation = scoreboard.matchResult;
+  else if (scoreboard.runsNeeded != null) situation = `${scoreboard.battingTeam} need ${plural(scoreboard.runsNeeded, 'run')} from ${plural(scoreboard.ballsRemaining, 'ball')}`;
+  else if (isUpcoming) situation = 'This match has not started';
+  else if (inningsOver) situation = `${scoreboard.bowlingTeam} need ${plural(scoreboard.totalRuns + 1, 'run')} to win`;
+
+  // A target exists only once the second side bats, so the first innings shows its own figures
+  const boundaries = (scoreboard.battingCard || []).reduce((sum, b) => sum + b.fours + b.sixes, 0);
+  const runRate = Number(scoreboard.runRate || 0);
+  const facts = chasing
+    ? [
+        { label: 'Current RR', value: runRate.toFixed(2) },
+        { label: 'Required RR', value: scoreboard.requiredRunRate != null ? Number(scoreboard.requiredRunRate).toFixed(2) : none, tone: 'text-orange' },
+        { label: 'Runs needed', value: scoreboard.runsNeeded ?? none },
+        { label: 'Balls left', value: ballsLeft },
+      ]
+    : [
+        { label: 'Current RR', value: runRate.toFixed(2) },
+        { label: 'Boundaries', value: boundaries, tone: 'text-orange' },
+        { label: 'Wickets left', value: 10 - scoreboard.wickets },
+        { label: 'Balls left', value: ballsLeft },
+      ];
+
+  return (
+    <section className="studio" aria-label="Live broadcast scoreboard">
+      <div className="wrap pb-8 pt-6 lg:pb-10">
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 text-sm text-on-coal-2">
+          <p>
+            {!isUpcoming && (
+              <strong className={`mr-2 font-bold uppercase ${statusMeta.tone}`}>
+                <span className="mr-1 inline-block h-2.5 w-2.5 rounded-full bg-current" aria-hidden="true" />
+                {scoreboard.status === 'COMPLETED' ? 'Finished' : statusMeta.label}
+              </strong>
+            )}
+            {scoreboard.currentInnings === 1 ? '1st' : '2nd'} innings · {scoreboard.totalOvers} overs a side
+            {replayedCount > 0 && <span className="text-ice"> · caught up on {plural(replayedCount, 'missed ball')}</span>}
+          </p>
+          <p className="flex items-center gap-1">
+            {latestBall && <span className="hidden tabular-nums sm:inline">Updated {formatTime(latestBall.createdAt)}</span>}
+            {onRefresh && (
+              <button type="button" onClick={onRefresh} className="-my-2 inline-flex h-11 w-11 items-center justify-center transition-colors hover:text-on-coal" aria-label="Sync scoreboard">
+                <RefreshCw className="h-4 w-4" aria-hidden="true" />
+              </button>
+            )}
+          </p>
+        </div>
+
+        {isOfflineCache && (
+          <p role="status" className="mt-3 bg-ice px-4 py-2.5 text-sm font-semibold text-ink">
+            You are offline. This is the last score we saved; live updates resume by themselves.
+          </p>
+        )}
+
+        {!isUpcoming && <LastResult scoreboard={scoreboard} />}
+
+        <div className="mt-4 grid grid-cols-1 gap-x-12 gap-y-8 lg:grid-cols-[minmax(0,1fr)_400px]">
+          <div className="min-w-0">
+            <h1 className="headline text-[1.75rem] uppercase sm:text-4xl">
+              {scoreboard.battingTeam} <span className="mx-1.5 font-semibold lowercase text-on-coal-2">vs</span>{' '}
+              <span className="text-on-coal-2">{scoreboard.bowlingTeam}</span>
+            </h1>
+
+            <div className="mt-1 flex flex-wrap items-center justify-between gap-x-8 gap-y-4">
+              <p className="figure whitespace-nowrap text-[clamp(6.25rem,28vw,12rem)] tracking-[-0.045em]">
+                <span key={`r${scoreboard.totalRuns}`} className="inline-block animate-roll">{scoreboard.totalRuns}</span>
+                /
+                <span key={`w${scoreboard.wickets}`} className="inline-block animate-roll">{scoreboard.wickets}</span>
+              </p>
+              <dl className="flex gap-10 sm:block sm:space-y-5">
+                <div>
+                  <dt className="label">Overs</dt>
+                  <dd className="figure text-4xl sm:text-5xl">{scoreboard.overs}</dd>
+                </div>
+                <div>
+                  <dt className="label">{chasing ? 'Target' : 'On course for'}</dt>
+                  <dd className="figure text-4xl text-ice sm:text-5xl">
+                    {chasing ? scoreboard.targetRuns : Math.round(runRate * scoreboard.totalOvers)}
+                  </dd>
+                </div>
+              </dl>
+            </div>
+
+            <p
+              role="status"
+              className={`mt-3 text-xl font-bold sm:text-2xl ${scoreboard.matchResult ? 'w-fit animate-rise bg-orange px-4 py-2.5 text-ink' : ''}`}
+            >
+              {situation}
+            </p>
+
+            <div className={phoneDetail}>
+              <dl className="mt-6 grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-4">
+                {facts.map(({ label, value, tone = '' }) => (
+                  <div key={label}>
+                    <dt className="label">{label}</dt>
+                    <dd className={`figure text-[2.75rem] ${tone}`}>{value}</dd>
+                  </div>
+                ))}
+              </dl>
+              <RunsByOver overs={scoreboard.overSummaries} totalOvers={scoreboard.totalOvers} />
+            </div>
+          </div>
+
+          <aside className={`self-start bg-coal-2 px-5 py-5 sm:px-7 ${phoneDetail}`} aria-label="Players in the middle">
+            <h2 className="label">{inningsOver ? 'Last at the crease' : 'At the crease'}</h2>
+            <Batter name={scoreboard.currentStriker} stats={strikerStats} onStrike={!inningsOver} />
+            <Batter name={scoreboard.currentNonStriker} stats={nonStrikerStats} />
+
+            <div className="mt-5 border-t border-coal-3 pt-4">
+              <h2 className="label">Bowling</h2>
+              <div className="flex items-center justify-between gap-4">
+                <p className="text-lg font-bold">{scoreboard.currentBowler || 'Not recorded'}</p>
+                <p className="figure whitespace-nowrap text-4xl text-ice">
+                  {bowlerStats?.wickets ?? 0}<span className="mx-0.5">-</span>{bowlerStats?.runs ?? 0}
+                </p>
+              </div>
+              <p className="text-sm text-on-coal-2">
+                Economy {Number(bowlerStats?.economy ?? 0).toFixed(2)} · spell of {bowlerStats?.overs ?? '0.0'} overs
+              </p>
+            </div>
+
+            <div className="mt-5 border-t border-coal-3 pt-4">
+              <h2 className="label">Recent balls</h2>
+              <ol className="mt-2 flex gap-2">
+                {(scoreboard.recentBalls || []).slice(-6).map((badge, i, shown) => (
+                  <li
+                    key={i === shown.length - 1 ? `latest-${scoreboard.lastSeq}` : i}
+                    className={`figure flex h-12 min-w-0 flex-1 items-center justify-center text-2xl ${getBallBadgeClasses(badge)} ${i === shown.length - 1 ? 'animate-roll' : ''}`}
+                  >
+                    <span aria-hidden="true" className="pt-1">{badge}</span>
+                    <span className="sr-only">{describeBadge(badge)}</span>
+                  </li>
+                ))}
+                {(scoreboard.recentBalls || []).length === 0 && <li className="py-3 text-sm text-on-coal-2">Waiting for the first ball</li>}
+              </ol>
+            </div>
+          </aside>
+        </div>
+        {children && <div className="mt-8 flex flex-wrap gap-3">{children}</div>}
       </div>
+    </section>
+  );
+}
+
+function Batter({ name, stats, onStrike = false }) {
+  return (
+    <div className="mt-3 first-of-type:mt-1">
+      <div className="flex items-center justify-between gap-4">
+        <p className="min-w-0 text-lg font-bold leading-tight">
+          {name || 'Not recorded'}{onStrike && <><span aria-hidden="true">*</span><span className="sr-only"> on strike</span></>}
+        </p>
+        <p className={`figure whitespace-nowrap ${onStrike ? 'text-[2.75rem] text-orange' : 'text-4xl'}`}>
+          {stats?.runs ?? 0} ({stats?.balls ?? 0})
+        </p>
+      </div>
+      <p className="text-sm text-on-coal-2">
+        4s {stats?.fours ?? 0} · 6s {stats?.sixes ?? 0} · SR {Number(stats?.strikeRate ?? 0).toFixed(1)}
+      </p>
+    </div>
+  );
+}
+
+/** Runs from each over as bars; a wicket in the over is marked above its bar. */
+function RunsByOver({ overs = [], totalOvers = 5 }) {
+  const top = Math.max(12, ...overs.map((o) => o.runs));
+  const ceiling = Math.ceil(top / 4) * 4;
+  const ticks = [ceiling, ceiling / 2, 0];
+  return (
+    <figure className="mt-8 border-t border-coal-3 pt-4">
+      <figcaption className="label">Over by over · Runs</figcaption>
+      <div className="mt-2 flex gap-2 bg-orange px-3 pb-2 pt-4 text-xs font-semibold text-ink">
+        <div className="flex h-28 flex-col justify-between text-right leading-none tabular-nums" aria-hidden="true">
+          {ticks.map((t) => <span key={t}>{t}</span>)}
+        </div>
+        <ol className="flex min-w-0 flex-1 gap-[3px]">
+          {Array.from({ length: totalOvers }, (_, i) => {
+            const over = overs.find((o) => o.overNo === i + 1);
+            return (
+              <li key={i} className="flex min-w-0 flex-1 flex-col">
+                <span className="flex h-28 flex-col justify-end border-b border-ink">
+                  {over && (
+                    <>
+                      {totalOvers <= 10 && (
+                        <span className="pb-1 text-center text-sm font-bold leading-none" aria-hidden="true">
+                          {over.runs}{over.wickets > 0 && `, ${over.wickets}W`}
+                        </span>
+                      )}
+                      <span className="block origin-bottom bg-bar transition-[height] duration-300" style={{ height: `${(over.runs / ceiling) * 82}%`, minHeight: 2 }} aria-hidden="true" />
+                    </>
+                  )}
+                </span>
+                <span className="pt-1.5 text-center leading-none">
+                  <span className="sr-only">Over </span>{i + 1}
+                  {over && <span className="sr-only">: {plural(over.runs, 'run')}, {plural(over.wickets, 'wicket')}</span>}
+                </span>
+              </li>
+            );
+          })}
+        </ol>
+      </div>
+    </figure>
+  );
+}
+
+function BattingTable({ scoreboard }) {
+  const rows = scoreboard.battingCard || [];
+  return (
+    <section aria-label="Batting scorecard">
+      <h3 className="label mb-1">Batting · {scoreboard.battingTeam}</h3>
+      {rows.length === 0 ? <p className="py-4 text-ink-2">No balls bowled yet.</p> : (
+        <table className="stat-table">
+          <thead>
+            <tr>
+              <th scope="col" className="text-left">Batter</th>
+              <th scope="col" className="pl-3 text-right"><abbr title="Runs" className="no-underline">R</abbr></th>
+              <th scope="col" className="pl-3 text-right"><abbr title="Balls" className="no-underline">B</abbr></th>
+              <th scope="col" className="pl-3 text-right">4s</th>
+              <th scope="col" className="pl-3 text-right">6s</th>
+              <th scope="col" className="pl-3 text-right"><abbr title="Strike rate" className="no-underline">SR</abbr></th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((b) => (
+              <tr key={b.name}>
+                <th scope="row" className="py-2.5 text-left font-semibold">
+                  {b.name}{' '}<span className="font-normal text-ink-2">{b.out ? b.dismissal : 'not out'}</span>
+                </th>
+                <td className="font-bold">{b.runs}</td>
+                <td>{b.balls}</td>
+                <td>{b.fours}</td>
+                <td>{b.sixes}</td>
+                <td>{Number(b.strikeRate).toFixed(1)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
+  );
+}
+
+function BowlingTable({ scoreboard }) {
+  const rows = scoreboard.bowlingCard || [];
+  return (
+    <section aria-label="Bowling figures">
+      <h3 className="label mb-1">Bowling · {scoreboard.bowlingTeam}</h3>
+      {rows.length === 0 ? <p className="py-4 text-ink-2">No bowling figures yet.</p> : (
+        <table className="stat-table">
+          <thead>
+            <tr>
+              <th scope="col" className="text-left">Bowler</th>
+              <th scope="col" className="pl-3 text-right"><abbr title="Overs" className="no-underline">O</abbr></th>
+              <th scope="col" className="pl-3 text-right"><abbr title="Runs" className="no-underline">R</abbr></th>
+              <th scope="col" className="pl-3 text-right"><abbr title="Wickets" className="no-underline">W</abbr></th>
+              <th scope="col" className="pl-3 text-right">Economy</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((bw) => (
+              <tr key={bw.name}>
+                <th scope="row" className="py-2.5 text-left font-semibold">{bw.name}</th>
+                <td>{bw.overs}</td>
+                <td>{bw.runs}</td>
+                <td className="font-bold">{bw.wickets}</td>
+                <td>{Number(bw.economy).toFixed(2)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
+  );
+}
+
+function OversTable({ scoreboard }) {
+  const rows = [...(scoreboard.overSummaries || [])].reverse();
+  return (
+    <section aria-label="Overs">
+      <h3 className="label mb-1">Overs · {scoreboard.battingTeam}</h3>
+      {rows.length === 0 && <p className="py-4 text-ink-2">No overs started yet.</p>}
+      <ol>
+        {rows.map((ov) => (
+          <li key={`${ov.innings}-${ov.overNo}`} className="flex items-center gap-4 border-b border-line py-3">
+            <span className="figure w-10 shrink-0 text-4xl"><span className="sr-only">Over </span>{ov.overNo}</span>
+            <span className="w-24 shrink-0 text-sm leading-tight">
+              <span className="block font-bold">{plural(ov.runs, 'run')}</span>
+              <span className="block text-ink-2">{plural(ov.wickets, 'wicket')}</span>
+            </span>
+            <span className="flex flex-wrap gap-1.5">
+              {ov.badges.map((bg, idx) => (
+                <span key={idx} className={`figure inline-flex h-9 min-w-[2.25rem] items-center justify-center px-1 text-lg ${getBallBadgeClasses(bg)}`}>
+                  <span aria-hidden="true" className="pt-0.5">{bg}</span><span className="sr-only">{describeBadge(bg)}, </span>
+                </span>
+              ))}
+            </span>
+          </li>
+        ))}
+      </ol>
     </section>
   );
 }
