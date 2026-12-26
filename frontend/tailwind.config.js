@@ -1,68 +1,39 @@
+/** Colours are design tokens defined in src/index.css. */
+const token = (name) => `var(--${name})`;
+
 /** @type {import('tailwindcss').Config} */
 export default {
   content: ['./index.html', './src/**/*.{js,jsx}'],
   theme: {
+    colors: {
+      transparent: 'transparent',
+      current: 'currentColor',
+      paper: { DEFAULT: token('paper'), deep: token('paper-deep') },
+      line: { DEFAULT: token('line'), strong: token('line-strong') },
+      ink: { DEFAULT: token('ink'), 2: token('ink-2'), 3: token('ink-3') },
+      coal: { DEFAULT: token('coal'), 2: token('coal-2'), 3: token('coal-3') },
+      'on-coal': { DEFAULT: token('on-coal'), 2: token('on-coal-2') },
+      orange: { DEFAULT: token('orange'), ink: token('orange-ink'), soft: token('orange-soft') },
+      ice: { DEFAULT: token('ice'), ink: token('ice-ink'), soft: token('ice-soft') },
+      red: token('red'),
+      bar: token('bar'),
+    },
     extend: {
-      colors: {
-        obsidian: {
-          950: '#040812',
-          900: '#070e1c',
-          850: '#0b1426',
-          800: '#101b30',
-          750: '#15223b',
-          700: '#1c2d4d',
-        },
-        navy: {
-          950: '#040812',
-          900: '#070e1c',
-          850: '#0b1426',
-          800: '#101b30',
-          700: '#1c2d4d',
-        },
-        emerald: {
-          300: '#6ee7b7',
-          400: '#34d399',
-          500: '#10b981',
-          600: '#059669',
-          700: '#047857',
-        },
-        gold: {
-          400: '#fbbf24',
-          500: '#f59e0b',
-        },
-      },
       fontFamily: {
-        sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
-        display: ['"Space Grotesk"', '"Plus Jakarta Sans"', 'Inter', 'sans-serif'],
-        mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
-      },
-      boxShadow: {
-        card: '0 8px 32px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.04)',
-        emerald: '0 0 28px rgba(16, 185, 129, 0.22)',
-      },
-      animation: {
-        'pulse-live': 'pulseLive 1.8s ease-in-out infinite',
-        'slide-in': 'slideIn 0.26s cubic-bezier(0.22, 1, 0.36, 1)',
-        'pop-in': 'popIn 0.22s cubic-bezier(0.34, 1.56, 0.64, 1)',
-        'typing-dot': 'typingDot 1.2s ease-in-out infinite',
+        sans: ['"Inter Variable"', 'system-ui', 'sans-serif'],
+        display: ['"League Spartan Variable"', '"Arial Black"', 'sans-serif'],
       },
       keyframes: {
-        pulseLive: {
-          '0%, 100%': { opacity: '1', transform: 'scale(1)' },
-          '50%': { opacity: '0.4', transform: 'scale(1.22)' },
-        },
-        slideIn: {
-          '0%': { opacity: '0', transform: 'translateY(-8px)' },
-          '100%': { opacity: '1', transform: 'translateY(0)' },
-        },
-        popIn: {
-          '0%': { opacity: '0', transform: 'scale(0.92)' },
-          '100%': { opacity: '1', transform: 'scale(1)' },
-        },
-        typingDot: {
-          '0%, 80%, 100%': { opacity: '0.25', transform: 'translateY(0)' },
-          '40%': { opacity: '1', transform: 'translateY(-3px)' },
-        },
+        rise: { from: { opacity: '0', transform: 'translateY(8px)' }, to: { opacity: '1', transform: 'none' } },
+        roll: { from: { opacity: '0', transform: 'translateY(0.18em)' }, to: { opacity: '1', transform: 'none' } },
+        grow: { from: { transform: 'scaleY(0)' }, to: { transform: 'none' } },
+        talk: { '0%, 100%': { transform: 'scaleY(0.35)' }, '50%': { transform: 'scaleY(1)' } },
+      },
+      animation: {
+        rise: 'rise 260ms cubic-bezier(0.22, 1, 0.36, 1)',
+        roll: 'roll 280ms cubic-bezier(0.22, 1, 0.36, 1)',
+        grow: 'grow 320ms cubic-bezier(0.22, 1, 0.36, 1)',
+        talk: 'talk 900ms ease-in-out infinite',
       },
     },
   },
