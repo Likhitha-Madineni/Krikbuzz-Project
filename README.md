@@ -8,11 +8,11 @@ A production-style, mobile-first real-time cricket match centre featuring sub-se
 
 ## Live Demo
 
-**App, API and WebSocket on one address:** _add your Render link after deploying_
+**App, API and WebSocket on one address:** <https://krikbuzz-live-km3e.onrender.com>
 
-- API check: `<live link>/api/health`
-- WebSocket: `wss://<live link>/ws?matchId=demo&since=0`
-- API docs: `<live link>/swagger-ui.html`
+- API check: <https://krikbuzz-live-km3e.onrender.com/api/health>
+- WebSocket: `wss://krikbuzz-live-km3e.onrender.com/ws?matchId=demo&since=0`
+- API docs: <https://krikbuzz-live-km3e.onrender.com/swagger-ui.html>
 
 ---
 
